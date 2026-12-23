@@ -9,6 +9,8 @@ final class SocialFeedViewModel: ObservableObject {
     @Published private(set) var videos: [Video] = []
     @Published private(set) var isLoading = false
     @Published var searchText = ""
+    /// Lessons from creators blocked on this device are dropped from Social.
+    @Published private var blockedCreatorIDs: Set<String> = BlockedUsersStore.blockedIDs()
 
     private let environment: AppEnvironment
     private static let pageSize = 30
@@ -21,9 +23,14 @@ final class SocialFeedViewModel: ObservableObject {
     /// a real search index (phase-07 §6's own honesty about this, mirroring
     /// Phase 3's topic-search caveat).
     var filteredVideos: [Video] {
+        let visible = videos.filter { !blockedCreatorIDs.contains($0.createdBy) }
         let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return videos }
-        return videos.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
+        guard !trimmed.isEmpty else { return visible }
+        return visible.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
+    }
+
+    func refreshBlockedCreators() {
+        blockedCreatorIDs = BlockedUsersStore.blockedIDs()
     }
 
     /// Only categories that have at least one lesson in Social — an empty
@@ -129,6 +136,12 @@ struct SocialFeedView: View {
                 await viewModel.loadCategories()
                 await viewModel.loadFeed()
             }
+        }
+        // Blocking someone from a lesson's own menu takes effect here at
+        // once: `filteredVideos` changes, so `feedIdentity` rebuilds the feed
+        // without them.
+        .onReceive(NotificationCenter.default.publisher(for: .blockedUsersChanged)) { _ in
+            viewModel.refreshBlockedCreators()
         }
         .sheet(isPresented: $showCreateLesson, onDismiss: { Task { await viewModel.loadFeed() } }) {
             CreateLessonView(environment: environment)

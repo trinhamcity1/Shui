@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 
 /// Sign out, delete account, and linked sign-in providers — required by App
@@ -9,6 +10,7 @@ struct AccountView: View {
 
     @State private var showSignOutConfirm = false
     @State private var showDeleteConfirm = false
+    @State private var showAppleDeleteConfirm = false
     @State private var showSignInSheet = false
     @State private var isBusy = false
     @State private var errorMessage: String?
@@ -62,9 +64,36 @@ struct AccountView: View {
         }
         .alert("Delete your account?", isPresented: $showDeleteConfirm) {
             Button(Strings.cancel, role: .cancel) {}
-            Button("Delete", role: .destructive) { Task { await deleteAccount() } }
+            Button("Delete", role: .destructive) {
+                if usesAppleSignIn {
+                    showAppleDeleteConfirm = true
+                } else {
+                    Task { await deleteAccount(appleAuthorizationCode: nil) }
+                }
+            }
         } message: {
             Text("This can't be undone.")
+        }
+        // Apple requires revoking the Sign in with Apple grant on deletion,
+        // and revoking takes a fresh authorization code — so an Apple
+        // account confirms with Apple once more before it's deleted.
+        .sheet(isPresented: $showAppleDeleteConfirm) {
+            VStack(spacing: 16) {
+                Text("Confirm with Apple")
+                    .font(.headline)
+                    .foregroundStyle(theme.textPrimary)
+                Text("To finish deleting your account, confirm with Apple. This also removes Shui's access to your Apple ID.")
+                    .font(.subheadline)
+                    .foregroundStyle(theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                SignInWithAppleButton(.continue, onRequest: { $0.requestedScopes = [] }, onCompletion: handleAppleDeleteConfirmation)
+                    .signInWithAppleButtonStyle(.black)
+                    .frame(height: 50)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                Button(Strings.cancel, role: .cancel) { showAppleDeleteConfirm = false }
+            }
+            .padding(24)
+            .presentationDetents([.medium])
         }
         .sheet(isPresented: $showSignInSheet) { SignInSheet() }
     }
@@ -98,10 +127,30 @@ struct AccountView: View {
         }
     }
 
-    private func deleteAccount() async {
+    private var usesAppleSignIn: Bool {
+        environment.auth.linkedProviderIDs.contains("apple.com")
+    }
+
+    private func handleAppleDeleteConfirmation(_ result: Result<ASAuthorization, Error>) {
+        showAppleDeleteConfirm = false
+        // Cancelling the Apple prompt cancels the deletion — nothing is deleted.
+        guard case .success(let authorization) = result else { return }
+        let code = (authorization.credential as? ASAuthorizationAppleIDCredential)?
+            .authorizationCode
+            .flatMap { String(data: $0, encoding: .utf8) }
+        Task { await deleteAccount(appleAuthorizationCode: code) }
+    }
+
+    private func deleteAccount(appleAuthorizationCode: String?) async {
         isBusy = true
         defer { isBusy = false }
         do {
+            if let appleAuthorizationCode {
+                // Best effort: a failed revocation (most likely Firebase's
+                // Apple provider missing its key) must never stop someone
+                // from deleting their account.
+                try? await environment.auth.revokeAppleSignIn(authorizationCode: appleAuthorizationCode)
+            }
             try await environment.auth.deleteAccount()
             await environment.bootstrapSession()
             isPresented = false

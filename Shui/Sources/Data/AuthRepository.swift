@@ -60,6 +60,12 @@ protocol AuthRepository {
     /// clears the local session. Does not start a new guest session —
     /// that's the caller's job, same as at first launch.
     func deleteAccount() async throws
+    /// Tells Apple to revoke Shui's Sign in with Apple grant — Apple
+    /// requires this when an account that signed in with Apple is deleted.
+    /// Needs a fresh authorization code from a Sign in with Apple prompt,
+    /// and Firebase's Apple provider configured with a Sign in with Apple
+    /// key (Team ID, Key ID, private key) in the Firebase console.
+    func revokeAppleSignIn(authorizationCode: String) async throws
 }
 
 final class FirebaseAuthRepository: AuthRepository {
@@ -133,6 +139,10 @@ final class FirebaseAuthRepository: AuthRepository {
         try auth.signOut()
     }
 
+    func revokeAppleSignIn(authorizationCode: String) async throws {
+        try await auth.revokeToken(withAuthorizationCode: authorizationCode)
+    }
+
     /// Links `credential` to the current session (upgrading a guest in
     /// place). If that credential already belongs to a different account,
     /// Firebase surfaces the existing account's own credential in the
@@ -204,4 +214,6 @@ final class InMemoryAuthRepository: AuthRepository {
         currentUID = nil
         linkedProviderIDs = []
     }
+
+    func revokeAppleSignIn(authorizationCode: String) async throws {}
 }

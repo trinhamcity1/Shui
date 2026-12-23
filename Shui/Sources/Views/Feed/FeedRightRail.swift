@@ -12,6 +12,10 @@ struct FeedRightRail: View {
     let onAITutor: () -> Void
     let onSave: () -> Void
     let onRequireSignIn: () -> Void
+    /// Off for the viewer's own lessons — there's nothing to report or block.
+    let showsMoreMenu: Bool
+    let onReport: () -> Void
+    let onBlockCreator: () -> Void
 
     var body: some View {
         VStack(spacing: 22) {
@@ -78,6 +82,29 @@ struct FeedRightRail: View {
                 )
             }
             .accessibilityLabel("Share")
+
+            // App Review requires that anything other people post can be
+            // reported and its author blocked — comments already could;
+            // shared lessons are user content too.
+            if showsMoreMenu {
+                Menu {
+                    Button {
+                        if isGuest {
+                            onRequireSignIn()
+                        } else {
+                            onReport()
+                        }
+                    } label: {
+                        Label("Report lesson", systemImage: "flag")
+                    }
+                    Button(role: .destructive, action: onBlockCreator) {
+                        Label("Block creator", systemImage: "hand.raised")
+                    }
+                } label: {
+                    railButtonLabel(systemImage: "ellipsis", tint: .white, label: "More")
+                }
+                .accessibilityLabel("More options")
+            }
         }
         .font(.system(size: 28))
         .frame(width: 44)

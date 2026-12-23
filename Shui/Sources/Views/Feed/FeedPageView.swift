@@ -23,6 +23,26 @@ struct FeedPageView: View {
     @State private var showComments = false
     @State private var showAITutor = false
     @State private var wasPlayingBeforeAITutor = false
+    @State private var showReportSheet = false
+    @State private var showBlockConfirm = false
+    @State private var reportAlert: ReportAlert?
+
+    private struct ReportAlert {
+        let title: String
+        let message: String
+    }
+
+    private var isOwnVideo: Bool {
+        page.video.createdBy == environment.auth.currentUID
+    }
+
+    /// Every generated lesson is filed under its creator's private "My
+    /// Lessons" topic — a label that's only true for the creator, not for
+    /// everyone else watching it in Social.
+    private var contextLabel: String {
+        guard page.video.isOnDemandLesson else { return page.video.topicTitle }
+        return isOwnVideo ? page.video.topicTitle : "Community lesson"
+    }
 
     private var playbackState: PlaybackState { viewModel.playerPool.states[index] ?? .idle }
     private var progress: Double { viewModel.playerPool.progress[index] ?? 0 }
@@ -113,6 +133,44 @@ struct FeedPageView: View {
                 AITutorSheet(videoId: page.video.id ?? "", environment: environment)
             }
         )
+        .sheet(isPresented: $showReportSheet) {
+            ReportSheet(title: "Report lesson") { reason, note in
+                Task { await reportVideo(reason: reason, note: note) }
+            }
+        }
+        .confirmationDialog("Block this creator?", isPresented: $showBlockConfirm, titleVisibility: .visible) {
+            Button("Block", role: .destructive) {
+                BlockedUsersStore.block(page.video.createdBy)
+            }
+        } message: {
+            Text("You won't see their lessons in Social or their comments on this device.")
+        }
+        .alert(
+            reportAlert?.title ?? "",
+            isPresented: Binding(get: { reportAlert != nil }, set: { if !$0 { reportAlert = nil } })
+        ) {
+            Button(Strings.done, role: .cancel) {}
+        } message: {
+            Text(reportAlert?.message ?? "")
+        }
+    }
+
+    private func reportVideo(reason: String, note: String?) async {
+        guard let videoId = page.video.id else { return }
+        do {
+            try await environment.social.report(
+                targetType: "video",
+                targetPath: "videos/\(videoId)",
+                reason: reason,
+                note: note
+            )
+            reportAlert = ReportAlert(
+                title: "Thanks for reporting",
+                message: "We'll review this lesson and remove it if it breaks our guidelines."
+            )
+        } catch {
+            reportAlert = ReportAlert(title: "Couldn't send report", message: "Check your connection and try again.")
+        }
     }
 
     @ViewBuilder
@@ -182,7 +240,7 @@ struct FeedPageView: View {
     private var bottomOverlay: some View {
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(page.video.topicTitle)
+                Text(contextLabel)
                     .font(.subheadline.bold())
                     .foregroundStyle(.white)
 
@@ -226,7 +284,10 @@ struct FeedPageView: View {
                     showAITutor = true
                 },
                 onSave: { viewModel.toggleSave(for: page) },
-                onRequireSignIn: onRequireSignIn
+                onRequireSignIn: onRequireSignIn,
+                showsMoreMenu: !isOwnVideo,
+                onReport: { showReportSheet = true },
+                onBlockCreator: { showBlockConfirm = true }
             )
         }
         .padding(.horizontal, 16)

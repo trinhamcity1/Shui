@@ -75,7 +75,7 @@ struct CommentsSheet: View {
                 blockCandidate = nil
             }
         } message: {
-            Text("You won't see comments from this person again on this device.")
+            Text("You won't see this person's comments or lessons again on this device.")
         }
     }
 

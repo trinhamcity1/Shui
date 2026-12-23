@@ -44,31 +44,6 @@ struct RootTabView: View {
     }
 }
 
-/// A launchable stub, not a mockup. Says which phase fills the tab in so an
-/// empty screen never reads as a bug. Still used by pieces of Phase 3 and
-/// later that haven't landed yet (e.g. Settings sub-screens).
-struct PhasePlaceholderView: View {
-    @Environment(\.theme) private var theme
-    let title: String
-    let phase: Int
-    let detail: String
-
-    var body: some View {
-        VStack(spacing: 8) {
-            Text("Coming in phase \(phase)")
-                .font(.headline)
-                .foregroundStyle(theme.textPrimary)
-            Text(detail)
-                .font(.subheadline)
-                .foregroundStyle(theme.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .shuiShellBackground()
-    }
-}
-
 struct RootView: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var environment: AppEnvironment

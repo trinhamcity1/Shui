@@ -123,7 +123,13 @@ struct CommentRow: View {
 struct ReportSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    let title: String
     let onSubmit: (String, String?) -> Void
+
+    init(title: String = "Report comment", onSubmit: @escaping (String, String?) -> Void) {
+        self.title = title
+        self.onSubmit = onSubmit
+    }
 
     private let reasons = ["Spam", "Harassment", "Misinformation", "Inappropriate content", "Other"]
     @State private var selectedReason: String?
@@ -151,7 +157,7 @@ struct ReportSheet: View {
                     TextField("Add context", text: $note, axis: .vertical)
                 }
             }
-            .navigationTitle("Report comment")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
