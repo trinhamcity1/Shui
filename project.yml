@@ -80,6 +80,10 @@ schemes:
       config: Debug
       targets:
         - ShuiTests
+      # Tests launch the app itself, which signs in as a guest — without
+      # this, every test run would create a guest account in shui-prod.
+      commandLineArguments:
+        "-useFirebaseEmulator": true
     run:
       config: Debug
       storeKitConfiguration: Shui/Shui.storekit

@@ -1,0 +1,100 @@
+name: iOS build
+
+on:
+  push:
+    paths:
+      - "Shui/**"
+      - "ShuiTests/**"
+      - "project.yml"
+      - ".github/workflows/ios-build.yml"
+      - ".github/scripts/report_xcodebuild.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # "bash" (not the default shell) turns on pipefail, so a failed
+    # xcodebuild isn't hidden by the tee it's piped through.
+    shell: bash
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+  SIMULATOR: platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5
+  RESOLVED: Shui.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/packages
+          key: spm-${{ runner.os }}-xcode26.5-${{ hashFiles('Shui.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+
+      # The committed project lags behind project.yml, so always regenerate.
+      - name: Generate the Xcode project
+        run: |
+          brew install --quiet xcodegen
+          xcodegen generate
+          git checkout -- "$RESOLVED"
+
+      - name: Build for the simulator
+        id: simulator
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          xcodebuild build-for-testing \
+            -project Shui.xcodeproj -scheme Shui \
+            -destination "$SIMULATOR" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/packages" \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/logs/1-simulator-build.log"
+
+      # Tests launch the app, which signs in as a guest. The test scheme
+      # already points it at the (absent) local emulators; this makes sure
+      # nothing can reach the live project even if that ever changes.
+      - name: Block the live Firebase project
+        run: |
+          for host in \
+            firestore.googleapis.com identitytoolkit.googleapis.com \
+            securetoken.googleapis.com firebaseinstallations.googleapis.com \
+            us-central1-shui-prod.cloudfunctions.net \
+            app-measurement.com app-analytics-services.com; do
+            printf '127.0.0.1 %s\n::1 %s\n' "$host" "$host" | sudo tee -a /etc/hosts >/dev/null
+          done
+
+      - name: Run the tests
+        run: |
+          xcodebuild test-without-building \
+            -project Shui.xcodeproj -scheme Shui \
+            -destination "$SIMULATOR" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/packages" \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/logs/2-tests.log"
+
+      # What an App Store archive compiles: optimized, for a real iPhone.
+      # Unsigned, so it needs no Apple account. Runs even if a test fails.
+      - name: Build the release version for iPhone
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        run: |
+          xcodebuild build \
+            -project Shui.xcodeproj -scheme Shui -configuration Release \
+            -destination "generic/platform=iOS" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/packages" \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/logs/3-release-build.log"
+
+      - name: Report results
+        if: ${{ always() }}
+        run: python3 .github/scripts/report_xcodebuild.py "$RUNNER_TEMP/logs"
