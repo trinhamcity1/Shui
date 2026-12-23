@@ -29,10 +29,10 @@ env:
   RESOLVED: Shui.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
 jobs:
-  build:
+  test:
     name: Build and test
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
@@ -49,11 +49,10 @@ jobs:
           brew install --quiet xcodegen
           xcodegen generate
           git checkout -- "$RESOLVED"
+          mkdir -p "$RUNNER_TEMP/logs"
 
       - name: Build for the simulator
-        id: simulator
         run: |
-          mkdir -p "$RUNNER_TEMP/logs"
           xcodebuild build-for-testing \
             -project Shui.xcodeproj -scheme Shui \
             -destination "$SIMULATOR" \
@@ -83,17 +82,42 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/derived" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/logs/2-tests.log"
 
-      # What an App Store archive compiles: optimized, for a real iPhone.
-      # Unsigned, so it needs no Apple account. Runs even if a test fails.
+      - name: Report results
+        if: ${{ always() }}
+        run: python3 .github/scripts/report_xcodebuild.py "$RUNNER_TEMP/logs"
+
+  # What an App Store archive compiles: optimized, for a real iPhone.
+  # Unsigned, so it needs no Apple account.
+  release:
+    name: Release build
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/packages
+          key: spm-${{ runner.os }}-xcode26.5-${{ hashFiles('Shui.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+
+      # The committed project lags behind project.yml, so always regenerate.
+      - name: Generate the Xcode project
+        run: |
+          brew install --quiet xcodegen
+          xcodegen generate
+          git checkout -- "$RESOLVED"
+          mkdir -p "$RUNNER_TEMP/logs"
+
       - name: Build the release version for iPhone
-        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
         run: |
           xcodebuild build \
             -project Shui.xcodeproj -scheme Shui -configuration Release \
             -destination "generic/platform=iOS" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/packages" \
             -derivedDataPath "$RUNNER_TEMP/derived" \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/logs/3-release-build.log"
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/logs/release-build.log"
 
       - name: Report results
         if: ${{ always() }}
