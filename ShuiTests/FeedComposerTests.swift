@@ -38,6 +38,15 @@ final class FeedComposerTests: XCTestCase {
         (0..<count).map { makeVideo("\(prefix)-\($0)") }
     }
 
+    /// The part of the feed the spacing rules apply to: everything up to the
+    /// last non-review item. Past that point only reviews are left, and
+    /// `compose` deliberately places them back to back rather than cutting
+    /// the feed short (see `testFallsBackToPlainReviewRunWhenNothingElseIsLeft`).
+    private func itemsWhileAlternativesRemain(_ items: [FeedItem]) -> [FeedItem] {
+        guard let last = items.lastIndex(where: { $0.source != .dueForReview }) else { return [] }
+        return Array(items[...last])
+    }
+
     func testReviewItemsComeFirstWhenBudgetAllows() {
         let review = makeVideos("review", 2)
         let items = FeedComposer.compose(
@@ -62,8 +71,13 @@ final class FeedComposerTests: XCTestCase {
             everythingElse: []
         )
 
+        XCTAssertEqual(items.count, 40, "every video should still be placed")
+
+        let spaced = itemsWhileAlternativesRemain(items)
+        XCTAssertGreaterThan(spaced.count, 20, "test needs reviews mixed in with the filler")
+
         var consecutiveReview = 0
-        for item in items {
+        for item in spaced {
             if item.source == .dueForReview {
                 consecutiveReview += 1
                 XCTAssertLessThanOrEqual(consecutiveReview, FeedComposer.maxConsecutiveReview)
@@ -83,11 +97,14 @@ final class FeedComposerTests: XCTestCase {
             everythingElse: []
         )
 
-        guard items.count >= FeedComposer.reviewWindowSize else {
+        XCTAssertEqual(items.count, 60, "every video should still be placed")
+
+        let spaced = itemsWhileAlternativesRemain(items)
+        guard spaced.count >= FeedComposer.reviewWindowSize else {
             return XCTFail("test needs at least a full window of items")
         }
-        for start in 0...(items.count - FeedComposer.reviewWindowSize) {
-            let window = items[start..<(start + FeedComposer.reviewWindowSize)]
+        for start in 0...(spaced.count - FeedComposer.reviewWindowSize) {
+            let window = spaced[start..<(start + FeedComposer.reviewWindowSize)]
             let reviewCount = window.filter { $0.source == .dueForReview }.count
             XCTAssertLessThanOrEqual(reviewCount, FeedComposer.maxReviewPerWindow)
         }

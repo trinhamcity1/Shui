@@ -70,7 +70,7 @@ final class FeedPageViewModelTests: XCTestCase {
     func testVideoEndingAfterQuizAlreadyLoadedGoesStraightToAnswering() {
         let page = FeedPageViewModel(video: makeVideo(), source: .everythingElse)
         page.quizDidLoad(makeQuiz())
-        XCTAssertEqual(page.endState, .loadingQuiz, "quizDidLoad only transitions out of .loadingQuiz, not .notEnded")
+        XCTAssertEqual(page.endState, .notEnded, "a quiz arriving mid-video must not interrupt it; quizDidLoad only transitions out of .loadingQuiz")
 
         page.videoDidEnd()
         XCTAssertEqual(page.endState, .answering(questionIndex: 0))
