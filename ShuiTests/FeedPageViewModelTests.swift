@@ -208,7 +208,7 @@ final class FeedPageViewModelTests: XCTestCase {
         _ = page.advanceAnswering()
 
         page.failSubmission()
-        XCTAssertEqual(page.endState, .submissionFailed)
+        XCTAssertEqual(page.endState, .submissionFailed(message: nil))
 
         let retryAnswers = page.collectAnswersForRetry()
         XCTAssertEqual(retryAnswers.first?.selectedOptionIds, ["a"])
