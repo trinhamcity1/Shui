@@ -28,13 +28,18 @@ env:
   SIMULATOR: platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5
   RESOLVED: Shui.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
-# One job on purpose: split in two, GitHub kept giving one a Mac and dropping
-# the other ("not acquired by Runner") when macOS machines were scarce.
+# The same job on two separate pools of Macs. When Apple silicon machines are
+# scarce, GitHub drops the job after 15 minutes ("not acquired by Runner"),
+# which says nothing about the app — the other pool still gives an answer.
 jobs:
   build:
-    name: Build and test
-    runs-on: macos-26
-    timeout-minutes: 90
+    name: Build and test (${{ matrix.mac }})
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
         with:
