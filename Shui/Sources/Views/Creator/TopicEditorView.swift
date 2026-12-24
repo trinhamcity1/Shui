@@ -215,9 +215,9 @@ struct TopicEditorView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .listRowInsets(EdgeInsets())
             }
+            let title = viewModel.coverImageURL == nil ? "Choose cover image" : "Replace cover image"
             PhotosPicker(selection: $coverItem, matching: .images) {
-                Label(viewModel.coverImageURL == nil ? "Choose cover image" : "Replace cover image",
-                      systemImage: "photo")
+                Label(title, systemImage: "photo")
             }
             .disabled(viewModel.isNew)
             if viewModel.isNew {

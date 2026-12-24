@@ -280,10 +280,12 @@ struct VideoSettingsView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .listRowInsets(EdgeInsets())
             }
+            let title = viewModel.video.thumbnailURL == nil ? "Choose thumbnail" : "Replace thumbnail"
+            let isUploading = viewModel.isUploadingThumbnail
             PhotosPicker(selection: $thumbnailItem, matching: .images) {
                 HStack {
-                    Label(viewModel.video.thumbnailURL == nil ? "Choose thumbnail" : "Replace thumbnail", systemImage: "photo")
-                    if viewModel.isUploadingThumbnail {
+                    Label(title, systemImage: "photo")
+                    if isUploading {
                         Spacer()
                         ProgressView()
                     }
